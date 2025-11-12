@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Image Rater</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 760px; margin: 30px auto; padding: 0 16px; }
+    h1 { text-align:center; }
+    .hidden { display:none; }
+    .img-box { display:flex; justify-content:center; margin: 24px 0; }
+    img { max-width:100%; max-height:420px; border-radius:8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+    .controls { display:flex; align-items:center; gap:12px; justify-content:space-between; margin:18px 0; }
+    .slider-wrap { flex:1; padding: 0 12px; }
+    input[type="range"] { width:100%; }
+    button { padding:10px 16px; border-radius:6px; border:none; cursor:pointer; background:#1976d2; color:white; }
+    .small { font-size:0.9rem; color:#555; }
+    table { width:100%; border-collapse:collapse; margin-top:18px; }
+    th, td { text-align:left; padding:8px; border-bottom:1px solid #eee; }
+    #thanks { text-align:center; font-size:1.4rem; margin:30px 0; font-weight:bold; color:#333; }
+  </style>
+</head>
+<body>
+  <h1>Image Rater</h1>
+
+  <div id="thanks" class="hidden">Thanks for your input!</div>
+
+  <div id="ratingSection">
+    <div class="img-box">
+      <img id="photo" src="" alt="Image to rate" />
+    </div>
+
+    <div class="controls">
+      <div class="slider-wrap">
+        <label for="rating">Rate this image: <span id="ratingValue">5</span>/10</label>
+        <input id="rating" type="range" min="1" max="10" value="5" />
+      </div>
+      <button id="submitBtn">Submit</button>
+    </div>
+
+    <div class="small">Image <span id="currentIndex">1</span> of <span id="totalCount">0</span></div>
+  </div>
+
+  <h2>Ranking</h2>
+  <table id="rankingTable">
+    <thead><tr><th>Rank</th><th>Image</th><th>Avg</th><th>Votes</th></tr></thead>
+    <tbody></tbody>
+  </table>
+
+  <script>
+    // >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+    // PUT YOUR IMAGE URLS HERE
+    const IMAGES = [
+      "https://picsum.photos/id/1015/800/500",
+      "https://picsum.photos/id/1025/800/500",
+      "https://picsum.photos/id/1035/800/500",
+      "https://picsum.photos/id/1045/800/500"
+    ];
+    // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
+
+    const STORAGE_KEY = 'imageRaterLocal_v1';
+    const DONE_KEY = 'imageRaterDone_v1';
+
+    let stats = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    let alreadyDone = localStorage.getItem(DONE_KEY) === "true";
+
+    const photo = document.getElementById('photo');
+    const ratingInput = document.getElementById('rating');
+    const ratingValue = document.getElementById('ratingValue');
+    const submitBtn = document.getElementById('submitBtn');
+    const currentIndex = document.getElementById('currentIndex');
+    const totalCount = document.getElementById('totalCount');
+    const rankingTableBody = document.querySelector('#rankingTable tbody');
+    const ratingSection = document.getElementById("ratingSection");
+    const thanksBox = document.getElementById("thanks");
+
+    let current = 0;
+
+    totalCount.textContent = IMAGES.length;
+
+    function showCurrent() {
+      photo.src = IMAGES[current];
+      currentIndex.textContent = current + 1;
+      ratingInput.value = 5;
+      ratingValue.textContent = 5;
+    }
+
+    function endSession() {
+      // Hide rating UI, show thanks message
+      ratingSection.classList.add("hidden");
+      thanksBox.classList.remove("hidden");
+      // Remember user is done
+      localStorage.setItem(DONE_KEY, "true");
+    }
+
+    ratingInput.addEventListener('input', () => {
+      ratingValue.textContent = ratingInput.value;
+    });
+
+    submitBtn.addEventListener('click', () => {
+      const v = Number(ratingInput.value);
+      const key = String(current);
+      const prior = stats[key] || { sum: 0, count: 0 };
+      prior.sum += v;
+      prior.count += 1;
+      stats[key] = prior;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
+
+      current++;
+
+      if (current >= IMAGES.length) {
+        endSession();
+      } else {
+        showCurrent();
+      }
+
+      renderRanking();
+    });
+
+    function computeAverages() {
+      return IMAGES.map((url, idx) => {
+        const s = stats[idx] || { sum: 0, count: 0 };
+        return {
+          index: idx,
+          url,
+          avg: s.count ? (s.sum / s.count) : 0,
+          count: s.count
+        };
+      });
+    }
+
+    function renderRanking() {
+      const arr = computeAverages();
+      arr.sort((a,b) => (b.avg - a.avg) || (b.count - a.count));
+
+      rankingTableBody.innerHTML = "";
+      arr.forEach((item, i) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${i+1}</td>
+          <td>
+            <img src="${item.url}" style="height:40px;border-radius:4px;margin-right:8px;">
+            Image ${item.index+1}
+          </td>
+          <td>${item.count ? item.avg.toFixed(2) : "-"}</td>
+          <td>${item.count}</td>
+        `;
+        rankingTableBody.appendChild(tr);
+      });
+    }
+
+    // INITIAL LOAD
+    renderRanking();
+
+    if (alreadyDone) {
+      endSession();  // User already rated everything
+    } else {
+      showCurrent();
+    }
+
+  </script>
+</body>
+</html>
